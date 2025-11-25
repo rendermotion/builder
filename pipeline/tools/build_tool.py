@@ -2,6 +2,7 @@ import maya.cmds as cmds
 import maya.OpenMayaUI as mui
 from maya.app.general.mayaMixin import MayaQWidgetDockableMixin
 from PySide6.QtCore import *
+from PySide6 import QtCore
 from PySide6.QtGui import *
 from PySide6.QtWidgets import *
 from PySide6 import __version__
@@ -63,25 +64,38 @@ class Main(MayaQWidgetDockableMixin, QDialog):
         self.ui.load_skin_button.clicked.connect(data_save_load.load_skin_cluster)
         self.ui.save_shapes_button.clicked.connect(data_save_load.save_curve)
         self.ui.load_shapes_button.clicked.connect(data_save_load.load_curves)
-        self.ui.save_reference_file_btn.clicked.connect(self.save_reference_file)
+        # self.ui.save_reference_file_btn.clicked.connect(self.save_reference_file)
 
         for index, each in enumerate(self.env.asset_list):
-            self.ui.comboBox.insertItem(index, each)
-        self.ui.comboBox.currentIndexChanged.connect(self.update_env)
+            self.ui.asset_name_combo_box.insertItem(index, each)
+        self.initialize_reference_files()
+        self.ui.asset_name_combo_box.currentIndexChanged.connect(self.update_env)
         self.ui.listWidget.itemDoubleClicked.connect(self.build_clicked)
         self.ui.file_name_lineEdit.setText('reference_points')
         self.add_build_steps()
+    def initialize_reference_files(self):
+        # self.ui.reference_files_combo_box.insertItem(0, 'custom new')
+        for index,  each in enumerate(data_save_load.available_maya_files()):
+            self.ui.reference_files_combo_box.insertItem(index, each[0:-3])
 
     def update_env(self):
-        # print(f'the index changed {self.ui.comboBox.currentIndex()}')
-        # print(self.env.asset_list[self.ui.comboBox.currentIndex()])
+        # print(f'the index changed {self.ui.asset_name_combo_box.currentIndex()}')
+        # print(self.env.asset_list[self.ui.asset_name_combo_box.currentIndex()])
         self.ui.listWidget.clear()
-        self.env.asset = self.env.asset_list[self.ui.comboBox.currentIndex()]
+        self.env.asset = self.env.asset_list[self.ui.asset_name_combo_box.currentIndex()]
         self.build_step_list = []
         self.add_build_steps()
 
-    def save_reference_file(self):
-        data_save_load.export_maya_file(file_name=self.ui.file_name_lineEdit.text())
+    @QtCore.Slot()
+    def on_save_reference_file_btn_clickled(self):
+        selection = pm.ls(selection=True)
+        data_save_load.export_maya_file(file_name=selection)# self.ui.file_name_lineEdit.text())
+
+    @QtCore.Slot()
+    def on_reloadButton_clicked(self):
+        print('reload pressed')
+        self.update_env()
+
 
     def build_clicked(self):
         index = 0

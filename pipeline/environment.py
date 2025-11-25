@@ -56,7 +56,56 @@ class ModuleSplit(object):
     @property
     def variable(self):
         return self.tokens[-1]
+class Context(object):
+    def __init__(self):
+        self._asset_type = None
+        self._project_path = pipe_config.project_path
+        self._asset_path = pipe_config.asset_path
+        self._model_path = pipe_config.model_path
+        self._rig_path = pipe_config.rig_path
+        self._shading_path = pipe_config.shading_path
+        self._animation_path = pipe_config.animation_path
 
+    @property
+    def model(self):
+        return Path(self._project_path, self._asset_type, self._asset_path.format(self.asset),
+                    self._model_path.format(self.asset))
+    @property
+    def rig(self):
+        return Path(self._project_path, self._asset_type, self._asset_path.format(self.asset),
+                    self._rig_path.format(self.asset))
+    @property
+    def shading(self):
+        return Path(self._project_path, self._asset_type, self._asset_path.format(self.asset),
+                    self._shading_path.format(self.asset))
+    @property
+    def animation(self):
+        return Path(self._project_path, self._asset_type, self._asset_path.format(self.asset),
+                    self._animation_path.format(self.asset))
+    @property
+    def env_node(self):
+        if pm.ls('environment'):
+            self._env_node = pm.ls('environment')[0]
+            self._asset = self._env_node.asset.get()
+        else:
+            self._env_node = pm.group(empty=True, name='environment')
+            pm.addAttr(self._env_node, ln='asset', type='string')
+            if not self._asset:
+                self._asset = self.asset_list[0]
+            self._env_node.asset.set(self._asset, type='string')
+        self._set_asset_type()
+        return self._env_node
+
+    @property
+    def asset(self):
+        return self.env_node.asset.get()
+
+    @asset.setter
+    def asset(self, asset_value):
+        if asset_value in self.asset_list:
+           self._asset = asset_value
+           self.env_node.asset.set(asset_value)
+           self._set_asset_type()
 
 class Environment(object):
     asset_module = None
@@ -158,7 +207,12 @@ class Environment(object):
         # print(f'{self.model=}, {self._publish_folder=}, {latest_version_folder=}')
         files_list = os.listdir(Path(self.model, self._publish_folder, latest_version_folder))
         return Path(self.model, self._publish_folder, latest_version_folder, filter_right_file(files_list))
-    
+
+    def get_available_versions(self, context=''):
+        list_of_publish_dir = os.listdir(Path(self.model, self._publish_folder))
+
+
+
     def import_environment_modules(self):
         # print(pipe_config.modules_path)
         self.asset_module = importlib.import_module(f'{pipe_config.modules_path}.{self.asset}')
