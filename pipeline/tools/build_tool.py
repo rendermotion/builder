@@ -55,6 +55,7 @@ class Main(MayaQWidgetDockableMixin, QDialog):
     def __init__(self, parent=None):
         super(Main, self).__init__(parent=getMayaWindow())
         self.build_step_list = []
+
         self.env = environment.Environment()
         self.ui = buildForm.Ui_Form()
         self.ui.setupUi(self)
@@ -65,7 +66,7 @@ class Main(MayaQWidgetDockableMixin, QDialog):
         self.ui.save_shapes_button.clicked.connect(data_save_load.save_curve)
         self.ui.load_shapes_button.clicked.connect(data_save_load.load_curves)
         # self.ui.save_reference_file_btn.clicked.connect(self.save_reference_file)
-
+        self.ui.file_name_lineEdit.setVisible(False)
         for index, each in enumerate(self.env.asset_list):
             self.ui.asset_name_combo_box.insertItem(index, each)
         self.initialize_reference_files()
@@ -75,6 +76,7 @@ class Main(MayaQWidgetDockableMixin, QDialog):
         self.add_build_steps()
     def initialize_reference_files(self):
         # self.ui.reference_files_combo_box.insertItem(0, 'custom new')
+        self.ui.reference_files_combo_box.clear()
         for index,  each in enumerate(data_save_load.available_maya_files()):
             self.ui.reference_files_combo_box.insertItem(index, each[0:-3])
 
@@ -87,9 +89,16 @@ class Main(MayaQWidgetDockableMixin, QDialog):
         self.add_build_steps()
 
     @QtCore.Slot()
-    def on_save_reference_file_btn_clickled(self):
-        selection = pm.ls(selection=True)
-        data_save_load.export_maya_file(file_name=selection)# self.ui.file_name_lineEdit.text())
+    def on_save_reference_file_btn_clicked(self):
+        selection = cmds.ls(selection=True)[0]
+        data_save_load.export_maya_file(file_name=str(selection))# self.ui.file_name_lineEdit.text())
+        self.initialize_reference_files()
+
+    @QtCore.Slot()
+    def on_load_reference_file_btn_clicked(self):
+        print(f'{self.ui.reference_files_combo_box.currentText()}.mb')
+        data_save_load.import_maya_file(f'{self.ui.reference_files_combo_box.currentText()}.mb')
+
 
     @QtCore.Slot()
     def on_reloadButton_clicked(self):
