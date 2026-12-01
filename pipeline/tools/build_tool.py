@@ -65,6 +65,8 @@ class Main(MayaQWidgetDockableMixin, QDialog):
         self.ui.load_skin_button.clicked.connect(data_save_load.load_skin_cluster)
         self.ui.save_shapes_button.clicked.connect(data_save_load.save_curve)
         self.ui.load_shapes_button.clicked.connect(data_save_load.load_curves)
+        self.ui.save_animCurve_button.clicked.connect(data_save_load.save_anim_curves)
+        self.ui.load_animCurve_button.clicked.connect(data_save_load.load_anim_curves)
         # self.ui.save_reference_file_btn.clicked.connect(self.save_reference_file)
         self.ui.file_name_lineEdit.setVisible(False)
         for index, each in enumerate(self.env.asset_list):

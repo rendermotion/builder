@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>257</width>
-    <height>416</height>
+    <width>260</width>
+    <height>470</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -99,6 +99,26 @@
               </property>
               <property name="text">
                <string>load skinning</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="save_animCurve_button">
+              <property name="toolTip">
+               <string>saves the animation curves for driven keys, select the nodes and click the button.</string>
+              </property>
+              <property name="text">
+               <string>save animCurve</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="load_animCurve_button">
+              <property name="toolTip">
+               <string>loads animation curves for driven keys, select the node and click the button.</string>
+              </property>
+              <property name="text">
+               <string>load animCurve</string>
               </property>
              </widget>
             </item>
