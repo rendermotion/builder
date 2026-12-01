@@ -13,6 +13,7 @@ import os
 import pymel.core as pm
 from RMPY import RMblendShapesTools
 from builder.pipeline import environment
+from builder.pipeline.tools import error_report
 from RMPY.snippets import blendshape_extraction
 from RMPY.snippets import blendshape_split
 import importlib
@@ -21,6 +22,7 @@ from RMPY.rig import rigFacial
 importlib.reload(blendshape_extraction)
 importlib.reload(blendshape_split)
 importlib.reload(environment)
+importlib.reload(error_report)
 
 
 
@@ -29,7 +31,7 @@ def getMayaWindow():
     return wrapInstance(int(ptr), QMainWindow)
 
 
-class Main(MayaQWidgetDockableMixin, QDialog):
+class Main(error_report.ErrorReportMixin, MayaQWidgetDockableMixin, QDialog):
     def __init__(self, parent=None):
         super(Main, self).__init__(parent=getMayaWindow())
         self.red_color =QColor.fromRgb(200, 50, 50, 255)
@@ -38,14 +40,13 @@ class Main(MayaQWidgetDockableMixin, QDialog):
         self.ui.setupUi(self)
         self.setWindowTitle('FacialRig')
 
-        self.env = environment.Environment()
         self.dictionary = None
-        facial_definition = self.env.get_variables_from_path(environment.pipe_config.facial_definition)
-        if 'definition' in dir(facial_definition):
-            self.dictionary = facial_definition.definition
-            self.prefix_geometry_list = facial_definition.prefix_geometry_list
-        else:
-            print(f'no definition found on {facial_definition.__file__}')
+        self.prefix_geometry_list = None
+        self.env = self.run_safely('Initializing the environment', environment.Environment)
+        if self.env:
+            for each_problem in self.env.validate():
+                self.report_error('Checking the project folders', each_problem)
+            self.run_safely('Loading the facial definition', self.load_facial_definition)
 
         from pprint import pprint as pp
         self.ui.CheckBtn.clicked.connect(self.check_button_pressed)
@@ -64,17 +65,53 @@ class Main(MayaQWidgetDockableMixin, QDialog):
         self.ui.connectRigBtn.clicked.connect(self.connect_to_rig)
 
         self.ui.UseSufixChkBx.stateChanged.connect(self.use_sufix_chk_bx_state_changed)
-        for eachItem in sorted(self.dictionary):
-            self.ui.ListCBx.addItem(eachItem)
+        if self.dictionary:
+            for eachItem in sorted(self.dictionary):
+                self.ui.ListCBx.addItem(eachItem)
         self.ui.LinkSelectedBtn.clicked.connect(self.connect_dictionary)
-        self.Manager = RMblendShapesTools.BSManager()
+        self.Manager = self.run_safely('Creating the blend shape manager', RMblendShapesTools.BSManager)
 
         self.ui.PrefixLineEdit.textChanged.connect(self.check_button_pressed)
+        self.show_errors_later()
+
+    def load_facial_definition(self):
+        definition_name = environment.pipe_config.facial_definition
+        facial_definition = self.env.get_variables_from_path(definition_name)
+        if facial_definition is None:
+            raise ImportError(f'Could not find the facial definition "{definition_name}" '
+                              f'in the asset build modules.')
+        if 'definition' not in dir(facial_definition):
+            raise AttributeError(f'No "definition" found in '
+                                 f'{getattr(facial_definition, "__file__", facial_definition)}')
+        self.dictionary = facial_definition.definition
+        self.prefix_geometry_list = getattr(facial_definition, 'prefix_geometry_list', None)
+
+    def _has_definition(self, warn=True):
+        """
+        Checks a facial definition was loaded. When warn is True, a pop-up tells the user why the action can't run.
+        """
+        if self.dictionary and self.ui.ListCBx.currentText() in self.dictionary:
+            return True
+        message = ('No facial definition is loaded, so this action can\'t run.\n'
+                   'Check the project folders and the asset build modules, then reopen the tool.')
+        if warn:
+            QMessageBox.warning(self, f'{self.windowTitle()} - no facial definition', message)
+        return False
+
+    def _has_manager(self):
+        if self.Manager is not None:
+            return True
+        QMessageBox.warning(self, f'{self.windowTitle()} - blend shape manager missing',
+                            'The blend shape manager could not be created when the tool opened, '
+                            'so this action can\'t run.')
+        return False
 
     def build_facial_controls(self):
         rigBlendShapeControls.RigBlendShapeControls(root='C_facialControls_reference_pnt')
 
     def connect_to_rig(self):
+        if not self._has_definition():
+            return
         rigFacial.RigFacial(self.dictionary, prefix_geometry_list=self.prefix_geometry_list)
 
     def extract_blendShapes(self):
@@ -112,6 +149,8 @@ class Main(MayaQWidgetDockableMixin, QDialog):
         self.check_button_pressed()
 
     def connect_dictionary(self):
+        if not self._has_definition() or not self._has_manager():
+            return
         if self.ui.PrefixLineEdit.isEnabled():
             object_name_prefix = self.ui.PrefixLineEdit.text()
         else:
@@ -121,6 +160,8 @@ class Main(MayaQWidgetDockableMixin, QDialog):
         self.Manager.AppyBlendShapeDefinition(link_dictionary,  objectPrefix=object_name_prefix)
 
     def create_missing_shapes(self):
+        if not self._has_definition():
+            return
         self.check_button_pressed()
         sufix = self.ui.PrefixLineEdit.text()
         if sufix:
@@ -136,6 +177,8 @@ class Main(MayaQWidgetDockableMixin, QDialog):
             print(f"base object {base_geo} doesn't exists")
 
     def link_all_dictionaries(self):
+        if not self._has_definition() or not self._has_manager():
+            return
         if self.ui.PrefixLineEdit.isEnabled():
             object_name_prefix = self.ui.PrefixLineEdit.text()
         else:
@@ -145,6 +188,8 @@ class Main(MayaQWidgetDockableMixin, QDialog):
             self.Manager.AppyBlendShapeDefinition(self.dictionary[eachDic],  objectPrefix=object_name_prefix)
 
     def check_button_pressed(self):
+        if not self._has_definition(warn=False):
+            return
         if self.ui.PrefixLineEdit.isEnabled():
             object_name_prefix = self.ui.PrefixLineEdit.text()
         else:

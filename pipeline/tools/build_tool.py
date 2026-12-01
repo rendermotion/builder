@@ -8,6 +8,7 @@ from PySide6.QtWidgets import *
 from PySide6 import __version__
 from shiboken6 import wrapInstance
 from builder.pipeline.tools.UI import buildForm
+from builder.pipeline.tools import error_report
 import maya.mel as mel
 from builder.pipeline.mgear import io
 from RMPY.core import data_save_load
@@ -17,13 +18,13 @@ from builder.pipeline import pipe_config
 from builder.pipeline import environment
 import os
 import pkgutil
-import traceback
 from pathlib import Path
 
 importlib.reload(io)
 importlib.reload(pipe_config)
 importlib.reload(environment)
 importlib.reload(buildForm)
+importlib.reload(error_report)
 importlib.reload(data_save_load)
 
 
@@ -52,16 +53,15 @@ def getMayaWindow():
     return wrapInstance(int(ptr), QMainWindow)
 
 
-class Main(MayaQWidgetDockableMixin, QDialog):
+class Main(error_report.ErrorReportMixin, MayaQWidgetDockableMixin, QDialog):
     def __init__(self, parent=None):
         super(Main, self).__init__(parent=getMayaWindow())
         self.build_step_list = []
-        self._errors = []
 
         self.ui = buildForm.Ui_Form()
         self.ui.setupUi(self)
         self.setWindowTitle('Builder')
-        self.env = self._run_safely('Initializing the environment', environment.Environment)
+        self.env = self.run_safely('Initializing the environment', environment.Environment)
         self.ui.save_guides_button.clicked.connect(io.export_template)
         self.ui.save_skin_button.clicked.connect(data_save_load.save_skin_cluster)
         self.ui.load_skin_button.clicked.connect(data_save_load.load_skin_cluster)
@@ -75,20 +75,7 @@ class Main(MayaQWidgetDockableMixin, QDialog):
         if self.env:
             self._fill_asset_combo_box()
             self._load_environment()
-        # Show the errors once the window is on screen, so the window still opens.
-        QTimer.singleShot(0, self.show_errors)
-
-    def _run_safely(self, description, function, *args, **kwargs):
-        """
-        Runs function and, if it fails, stores the error to be shown to the user instead of raising.
-        :return: the function's return value, or None if it raised.
-        """
-        try:
-            return function(*args, **kwargs)
-        except Exception as e:
-            self._errors.append((description, e, traceback.format_exc()))
-            print(f'{description} failed:\n{traceback.format_exc()}')
-            return None
+        self.show_errors_later()
 
     def _fill_asset_combo_box(self):
         self.ui.asset_name_combo_box.blockSignals(True)
@@ -99,24 +86,9 @@ class Main(MayaQWidgetDockableMixin, QDialog):
 
     def _load_environment(self):
         for each_problem in self.env.validate():
-            self._errors.append(('Checking the project folders', each_problem, ''))
-        self._run_safely('Loading the reference files', self.initialize_reference_files)
-        self._run_safely('Loading the build steps', self.add_build_steps)
-
-    def show_errors(self):
-        if not self._errors:
-            return
-        errors, self._errors = self._errors, []
-        summary = '\n\n'.join(f'{description}:\n{error}' for description, error, _ in errors)
-        details = '\n\n'.join(f'{description}:\n{trace or error}' for description, error, trace in errors)
-        message_box = QMessageBox(self)
-        message_box.setIcon(QMessageBox.Warning)
-        message_box.setWindowTitle('Builder - problems found')
-        message_box.setText('The builder could not load everything it needs. '
-                            'The window will stay open, but some features may not work.')
-        message_box.setInformativeText(summary)
-        message_box.setDetailedText(details)
-        message_box.exec()
+            self.report_error('Checking the project folders', each_problem)
+        self.run_safely('Loading the reference files', self.initialize_reference_files)
+        self.run_safely('Loading the build steps', self.add_build_steps)
 
     def initialize_reference_files(self):
         # self.ui.reference_files_combo_box.insertItem(0, 'custom new')
@@ -128,7 +100,7 @@ class Main(MayaQWidgetDockableMixin, QDialog):
         # print(f'the index changed {self.ui.asset_name_combo_box.currentIndex()}')
         # print(self.env.asset_list[self.ui.asset_name_combo_box.currentIndex()])
         if not self.env:
-            self.env = self._run_safely('Initializing the environment', environment.Environment)
+            self.env = self.run_safely('Initializing the environment', environment.Environment)
             if not self.env:
                 self.show_errors()
                 return
@@ -186,7 +158,7 @@ class Main(MayaQWidgetDockableMixin, QDialog):
                 for step_text, step_function in self.env.build_config_file.build[each]:
                     self.build_step_list.append(BuildStep(f'    {step_text}'))
                     # One broken step shouldn't stop the rest of the list from loading.
-                    self.build_step_list[-1].evaluate = self._run_safely(
+                    self.build_step_list[-1].evaluate = self.run_safely(
                         f'Loading build step "{step_text}" ({step_function[0]})',
                         self.env.get_variables_from_path, step_function[0])
 
