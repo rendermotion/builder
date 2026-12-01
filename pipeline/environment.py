@@ -175,6 +175,12 @@ class Environment(object):
     def _set_asset_type(self):
         file_path = Path(pipe_config.project_path)
         asset_found = False
+        if not file_path.is_dir():
+            # Don't raise here: this runs every time env_node is accessed, so raising would make the
+            # whole environment unusable. Problems are reported to the user through validate().
+            self._asset_type = None
+            print(f'Project path not found: {file_path}')
+            return
         dir_list = [each for each in os.listdir(file_path) if os.path.isdir(Path(file_path, each))]
         for each_folder in dir_list:
             if self._asset_path.format(self._asset) in (os.listdir(file_path.joinpath(each_folder))):
@@ -216,14 +222,46 @@ class Environment(object):
 
 
 
+    def validate(self):
+        """
+        Checks that the folders and python modules the environment depends on exist.
+        :return: a list of human readable problems, empty if everything was found.
+        """
+        problems = []
+        project_path = Path(self._project_path)
+        if not project_path.is_dir():
+            problems.append(f'The project folder does not exist:\n    {project_path}\n'
+                            f'Check "project_path" in pipe_config.py.')
+        else:
+            if self._asset_type is None:
+                problems.append(f'The asset folder "{self._asset_path.format(self._asset)}" was not found inside '
+                                f'any asset type folder of:\n    {project_path}')
+            else:
+                try:
+                    data_path = self.data
+                    if not data_path.is_dir():
+                        problems.append(f'The data folder does not exist:\n    {data_path}')
+                except Exception as e:
+                    problems.append(f'Could not resolve the data folder: {e}')
+        return problems
+
+    def _import_build_module(self, module_name):
+        full_name = f'{pipe_config.modules_path}.{module_name}'
+        try:
+            return importlib.import_module(full_name)
+        except ModuleNotFoundError as e:
+            raise ModuleNotFoundError(f'Could not import the build module "{full_name}".\n'
+                                      f'Make sure it exists and that its parent package is on the python path.\n'
+                                      f'({e})') from e
+
     def import_environment_modules(self):
         # print(pipe_config.modules_path)
-        self.asset_module = importlib.import_module(f'{pipe_config.modules_path}.{self.asset}')
+        self.asset_module = self._import_build_module(self.asset)
 
         if 'inherit' in vars(self.asset_module):
-            self.inherit_module = importlib.import_module(f'{pipe_config.modules_path}.{self.asset_module.inherit}')
+            self.inherit_module = self._import_build_module(self.asset_module.inherit)
         else:
-            self.inherit_module = importlib.import_module(f'{pipe_config.modules_path}.{pipe_config.default_module}')
+            self.inherit_module = self._import_build_module(pipe_config.default_module)
 
         importlib.reload(self.asset_module)
         importlib.reload(self.inherit_module)
@@ -238,6 +276,9 @@ class Environment(object):
                     if each.name.split('_')[-1] == 'config':
                         self.build_config_file = importlib.import_module(f'{self.inherit_module.__name__}.{each.name}')
 
+        if not self.build_config_file:
+            raise ImportError(f'No "*_config" module was found in "{self.asset_module.__name__}" '
+                              f'or in "{self.inherit_module.__name__}".')
         importlib.reload(self.build_config_file)
         return self.asset_module, self.inherit_module, self.build_config_file
 
